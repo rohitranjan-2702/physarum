@@ -1,0 +1,69 @@
+# Values for billing-mcp-server using mcp-server chart
+namespace: "default"
+
+# More than one replica: a single pod makes any restart a billing-tool outage.
+replicaCount: 2
+
+image:
+  repository: "agentic-platform-billing-mcp-server"
+  tag: latest
+  pullPolicy: Always
+
+nameOverride: "billing-mcp-server"
+fullnameOverride: "billing-mcp-server"
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8080
+
+env:
+  - name: PYTHONPATH
+    value: /app
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 512Mi
+
+ingress:
+  enabled: true
+  # ALB path becomes /api/billing-mcp-server (matches PATH_PREFIX in server.py)
+  path: "/billing-mcp-server"
+
+# Own service account and IRSA role: do NOT reuse RETRIEVAL_GATEWAY_ROLE_ARN (Bedrock KB access).
+# NOTE: BILLING_MCP_ROLE_ARN must be added to the platform ConfigMap by Terraform (not included here).
+serviceAccount:
+  name: "billing-mcp-server-sa"
+  create: true
+  irsaConfigKey: "BILLING_MCP_ROLE_ARN"
+
+irsaConfigKey: "BILLING_MCP_ROLE_ARN"
+
+agentSecret:
+  configKey: "AGENT_LITELLM_SECRET_ARN"
+
+# Billing credential (GET-only). Rendered into the pod's secret as BILLING_API_TOKEN.
+# NOTE: BILLING_API_SECRET_ARN must be added to the platform ConfigMap by Terraform (not included here).
+extraSecrets:
+  - secretKey: "BILLING_API_TOKEN"
+    configKey: "BILLING_API_SECRET_ARN"
+    property: "BILLING_API_TOKEN"
+
+# Non-secret config. BILLING_API_BASE_URL, COGNITO_USER_POOL_ID, COGNITO_USER_CLIENT_ID and
+# COGNITO_M2M_CLIENT_ID must be provided by the ConfigMaps loaded below; the server refuses
+# to start without the Cognito values.
+configDefaults: {}
+
+additionalConfigMaps:
+  - billing-layer-config
+
+mcp:
+  protocol: "http"
+  healthCheck:
+    enabled: true
+    path: "/health"
+    initialDelaySeconds: 30
+    periodSeconds: 10
